@@ -30,6 +30,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "serve":
         import uvicorn
         from .server import create_app
+        if args.host not in ("127.0.0.1", "localhost", "::1") and not settings.coach_token:
+            print("Refusing to listen on a public address without TUTORLOOP_COACH_TOKEN set.\n"
+                  "Anyone who reaches this server could read every student's data. Set a token, "
+                  "or use --host 127.0.0.1.", file=sys.stderr)
+            return 2
         uvicorn.run(create_app(settings), host=args.host, port=args.port)
         return 0
 

@@ -1,0 +1,27 @@
+# Fly.io settings. Secrets (TUTORLOOP_COACH_TOKEN, ANTHROPIC_API_KEY) are set in Fly's
+# dashboard or with `fly secrets set`, never in this file.
+app = "chess-tutor"
+primary_region = "iad"
+
+[build]
+
+[env]
+  TUTORLOOP_DB = "/data/tutorloop.db"
+  TUTORLOOP_WORKERS = "1"
+  TUTORLOOP_DEPTH = "14"
+
+[mounts]
+  source = "tutorloop_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Keep the machine on: syncs run in the background and must not be stopped mid-analysis.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
