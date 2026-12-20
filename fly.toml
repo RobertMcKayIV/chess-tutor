@@ -1,6 +1,6 @@
 # Fly.io settings. Passwords and API keys (ANTHROPIC_API_KEY, GOOGLE_CLIENT_SECRET,
 # GITHUB_CLIENT_SECRET, TUTORLOOP_SMTP_PASSWORD) go in Fly's secrets, never in this file.
-app = "chess-tutor"
+app = "chess-tutor-5brzog"
 primary_region = "iad"
 
 [build]
@@ -8,7 +8,7 @@ primary_region = "iad"
 [env]
   TUTORLOOP_DATA = "/data"
   # The public address of your app. Change it if Fly gave your app a different name.
-  TUTORLOOP_BASE_URL = "https://chess-tutor.fly.dev"
+  TUTORLOOP_BASE_URL = "https://chess-tutor-5brzog.fly.dev"
   TUTORLOOP_WORKERS = "1"
   TUTORLOOP_DEPTH = "14"
 
