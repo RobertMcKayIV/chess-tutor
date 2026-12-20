@@ -34,7 +34,12 @@ def sign_in(api, outbox, email):
     assert api.post("/api/auth/magic", json={"email": email}).status_code == 200
     r = api.post("/api/auth/magic/verify", json={"token": outbox.token_for(email.lower())})
     assert r.status_code == 200
+    accept_terms(api)
     return api
+
+
+def accept_terms(api):
+    assert api.post("/api/me/accept-terms", json={"agree_terms": True, "have_permission": True}).status_code == 200
 
 
 def new_client(app):
@@ -58,6 +63,9 @@ def test_magic_link_signs_in_and_is_single_use(login_settings):
     token = box.token_for("coach@example.com")
     assert api.post("/api/auth/magic/verify", json={"token": token}).status_code == 200
     assert api.get("/api/me").json()["email"] == "coach@example.com"
+    assert api.get("/api/me").json()["needs_terms"] is True
+    assert api.get("/api/students").status_code == 403  # terms first
+    accept_terms(api)
     assert api.get("/api/students").status_code == 200
     # a second use of the same link fails
     other = new_client(app)
@@ -244,6 +252,7 @@ def test_oauth_sign_in(oauth_settings, provider):
     r = api.get(f"/auth/{provider}/callback?code=abc&state={state}", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/"
     assert api.get("/api/me").json()["email"] == "coach@example.com"
+    accept_terms(api)
     assert set(api.get("/api/auth/config").json()["providers"]) == {"google", "github"}
 
 

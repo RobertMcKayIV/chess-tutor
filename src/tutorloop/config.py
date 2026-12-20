@@ -58,3 +58,14 @@ class Settings:
     smtp_user: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_SMTP_USER"))
     smtp_password: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_SMTP_PASSWORD"))
     mail_from: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_MAIL_FROM"))
+
+    # --- AI feedback limits and keys ---
+    # Notes and explanations a coach may generate each month with the operator's key. Coaches who add their own key are not limited.
+    llm_monthly_calls: int = field(default_factory=lambda: int(os.environ.get("TUTORLOOP_LLM_MONTHLY_CALLS", "100")))
+    # Encrypts coaches' own API keys. If unset, one is generated into the data folder on first start.
+    secret_key: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_SECRET_KEY"))
+
+    # --- legal pages ---
+    operator_name: str = field(default_factory=lambda: os.environ.get("TUTORLOOP_OPERATOR_NAME", "the operator of this site"))
+    privacy_email: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_PRIVACY_EMAIL"))
+    governing_law: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_GOVERNING_LAW"))

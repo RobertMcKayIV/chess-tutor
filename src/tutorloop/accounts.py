@@ -9,6 +9,7 @@ import hashlib
 import re
 import secrets
 import threading
+import time
 from pathlib import Path
 
 from .db import Store, now
@@ -20,6 +21,19 @@ CREATE TABLE IF NOT EXISTS coaches (
   name TEXT NOT NULL DEFAULT '',
   created_ts INTEGER NOT NULL,
   last_login_ts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS llm_usage (
+  coach_id INTEGER NOT NULL REFERENCES coaches(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  calls INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (coach_id, month)
+);
+CREATE TABLE IF NOT EXISTS coach_keys (
+  coach_id INTEGER PRIMARY KEY REFERENCES coaches(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  key_enc TEXT NOT NULL,
+  last4 TEXT NOT NULL,
+  created_ts INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -59,6 +73,10 @@ def _hash(raw: str) -> str:
 class AccountStore:
     def __init__(self, path: str = ":memory:"):
         self.db = Store(path, schema=ACCOUNT_SCHEMA)
+        cols = {r["name"] for r in self.db.query("PRAGMA table_info(coaches)")}
+        for col, ddl in (("terms_version", "TEXT NOT NULL DEFAULT ''"), ("terms_ts", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in cols:  # upgrade databases created before terms existed
+                self.db.execute(f"ALTER TABLE coaches ADD COLUMN {col} {ddl}")
 
     # ---- coaches ----
     def get_coach(self, coach_id: int) -> dict | None:
@@ -82,6 +100,32 @@ class AccountStore:
 
     def local_coach(self) -> dict:
         return self.find_or_create_coach(LOCAL_EMAIL, "Local user")
+
+    def accept_terms(self, coach_id: int, version: str) -> None:
+        self.db.execute("UPDATE coaches SET terms_version=?, terms_ts=? WHERE id=?", (version, now(), coach_id))
+
+    # ---- AI usage and keys ----
+    @staticmethod
+    def _month() -> str:
+        return time.strftime("%Y-%m", time.gmtime())
+
+    def llm_calls(self, coach_id: int) -> int:
+        row = self.db.one("SELECT calls FROM llm_usage WHERE coach_id=? AND month=?", (coach_id, self._month()))
+        return row["calls"] if row else 0
+
+    def add_llm_call(self, coach_id: int) -> None:
+        self.db.execute("INSERT INTO llm_usage (coach_id, month, calls) VALUES (?,?,1) "
+                        "ON CONFLICT(coach_id, month) DO UPDATE SET calls=calls+1", (coach_id, self._month()))
+
+    def get_key(self, coach_id: int) -> dict | None:
+        return self.db.one("SELECT * FROM coach_keys WHERE coach_id=?", (coach_id,))
+
+    def set_key(self, coach_id: int, provider: str, key_enc: str, last4: str) -> None:
+        self.db.execute("INSERT OR REPLACE INTO coach_keys (coach_id, provider, key_enc, last4, created_ts) "
+                        "VALUES (?,?,?,?,?)", (coach_id, provider, key_enc, last4, now()))
+
+    def delete_key(self, coach_id: int) -> None:
+        self.db.execute("DELETE FROM coach_keys WHERE coach_id=?", (coach_id,))
 
     def delete_coach(self, coach_id: int) -> None:
         self.db.execute("DELETE FROM coaches WHERE id=?", (coach_id,))

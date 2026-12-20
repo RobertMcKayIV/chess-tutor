@@ -21,6 +21,7 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !location.hash.startsWith("#/login")) { location.hash = "#/login"; throw new Error("Please sign in."); }
+  if (res.status === 403 && data.detail === "terms_required") { location.hash = "#/terms"; throw new Error("Please accept the terms to continue."); }
   if (!res.ok) throw new Error(data.detail || res.statusText);
   return data;
 }
@@ -198,13 +199,45 @@ async function login(params) {
     h("div", { class: "card", style: "max-width:420px" },
       cfg.providers.map(p => h("p", {}, h("a", { class: "btn", style: "width:100%;text-align:center", href: `/auth/${p}/start` }, names[p]))),
       cfg.providers.length ? h("p", { class: "muted small" }, "or use your email") : null,
-      h("div", { class: "row" }, email, h("button", { class: "primary", onclick: send }, "Email me a link")), status));
+      h("div", { class: "row" }, email, h("button", { class: "primary", onclick: send }, "Email me a link")), status), legalLinks());
+}
+
+const legalLinks = () => h("p", { class: "muted small" }, h("a", { href: "/terms", target: "_blank" }, "Terms"), " · ", h("a", { href: "/privacy", target: "_blank" }, "Privacy"));
+
+async function terms() {
+  const a = h("input", { type: "checkbox", id: "t1" }), b = h("input", { type: "checkbox", id: "t2" });
+  const msg = h("p", { class: "small err" });
+  mount(h("h1", {}, "Before you start"), h("div", { class: "card", style: "max-width:560px" },
+    h("p", {}, "Please read the ", h("a", { href: "/terms", target: "_blank" }, "Terms"), " and the ", h("a", { href: "/privacy", target: "_blank" }, "Privacy Policy"), "."),
+    h("p", {}, h("label", {}, a, " I have read and agree to the Terms and Privacy Policy.")),
+    h("p", {}, h("label", {}, b, " I have permission from my students, or from their parents or guardians if they are under 18, to use their public chess.com games here.")),
+    h("button", { class: "primary", onclick: async () => {
+      try { await api("/api/me/accept-terms", { method: "POST", body: { agree_terms: a.checked, have_permission: b.checked } }); location.hash = "#/"; }
+      catch (e) { msg.textContent = e.message; } } }, "Continue"), msg));
+}
+
+async function aiSection() {
+  const st = await api("/api/me/ai").catch(() => null);
+  if (!st) return null;
+  const key = h("input", { type: "password", placeholder: "sk-ant-...", "aria-label": "Anthropic API key", autocomplete: "off" });
+  const msg = h("p", { class: "small err" });
+  const reload = () => account().catch(fail);
+  const usage = st.own_key ? `Using your own Anthropic key ending in ${st.last4}. No monthly limit applies.`
+    : st.operator_key ? `${st.used} of ${st.limit} AI explanations used this month. Without it, reports and hints fall back to built-in text.`
+    : "No AI key is configured on this server. Reports and hints use built-in text.";
+  return [h("h2", {}, "AI explanations"), h("div", { class: "card" }, h("p", {}, usage),
+    st.own_key ? h("button", { onclick: async () => { await api("/api/me/ai", { method: "DELETE" }); reload(); } }, "Remove my key")
+      : [h("p", { class: "muted small" }, "Optional: add your own Anthropic API key to lift the monthly limit. It is stored encrypted and never shown again."),
+        h("div", { class: "row" }, key, h("button", { onclick: async () => {
+          try { await api("/api/me/ai", { method: "PUT", body: { provider: "anthropic", api_key: key.value } }); reload(); }
+          catch (e) { msg.textContent = e.message; } } }, "Save key")), msg])];
 }
 
 async function account() {
   const me = await api("/api/me");
   const confirmBox = h("input", { placeholder: me.email, "aria-label": "Type your email to confirm" });
-  mount(h("p", {}, h("a", { href: "#/" }, "All students")), h("h1", {}, "Account"), h("p", { class: "muted" }, me.local ? "Running locally, no sign-in." : me.email),
+  const ai = await aiSection();
+  mount(h("p", {}, h("a", { href: "#/" }, "All students")), h("h1", {}, "Account"), h("p", { class: "muted" }, me.local ? "Running locally, no sign-in." : me.email), ai, legalLinks(),
     h("h2", {}, "Your data"), h("div", { class: "card" }, h("p", {}, "Download everything stored for your account: students, games, analysis, drills, and assignments."),
       h("a", { class: "btn", href: "/api/me/export", download: "tutor-loop-export.json" }, "Download my data")),
     h("h2", {}, "Delete account"), h("div", { class: "card" },
@@ -234,6 +267,7 @@ async function route() {
   document.getElementById("top").style.display = student_view ? "none" : "";
   try {
     if (parts[0] === "login") await login(params);
+    else if (parts[0] === "terms") await terms();
     else if (parts[0] === "account") await account();
     else if (parts[0] === "s" && parts[1]) await student(parts[1]);
     else if (parts[0] === "practice" && parts[1]) await practice(parts[1]);

@@ -45,6 +45,23 @@ class AnthropicLLM:
         return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
 
 
+class LimitReached(Exception):
+    pass
+
+
+class LimitedLLM:
+    """The operator's shared LLM, with a monthly call allowance for one coach."""
+
+    def __init__(self, inner: LLM, accounts, coach_id: int, limit: int):
+        self.inner, self.accounts, self.coach_id, self.limit = inner, accounts, coach_id, limit
+
+    def complete(self, system: str, user: str, max_tokens: int = 700) -> str:
+        if self.accounts.llm_calls(self.coach_id) >= self.limit:
+            raise LimitReached("monthly AI allowance used up")
+        self.accounts.add_llm_call(self.coach_id)
+        return self.inner.complete(system, user, max_tokens)
+
+
 def make_llm(settings) -> LLM | None:
     if not settings.anthropic_key:
         return None

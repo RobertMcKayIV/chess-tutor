@@ -73,9 +73,18 @@ Google and GitHub buttons appear only when their settings are present. The same 
 | `TUTORLOOP_CONTACT` | none | Contact detail added to the User-Agent sent to chess.com |
 | `TUTORLOOP_BASE_URL` | `http://127.0.0.1:8000` | Public address, used in sign-in links |
 | `TUTORLOOP_ALLOWED_EMAILS` | empty | Invite list; empty allows anyone |
+| `TUTORLOOP_LLM_MONTHLY_CALLS` | 100 | AI explanations per coach per month on the shared key. Coaches who add their own Anthropic key have no limit |
+| `TUTORLOOP_SECRET_KEY` | generated | Encrypts coaches' stored API keys. On Fly, set it as a secret so it does not sit on the same volume as the data |
+| `TUTORLOOP_OPERATOR_NAME` | placeholder | Who runs the site, shown in the privacy policy and terms |
+| `TUTORLOOP_PRIVACY_EMAIL` | none | Contact address for privacy requests, shown in the policy |
+| `TUTORLOOP_GOVERNING_LAW` | none | Optional governing-law line in the terms |
 | `TUTORLOOP_REQUIRE_LOGIN` | auto | Sign-in is on for public addresses, off for local use |
 | `ANTHROPIC_API_KEY` | none | Enables LLM-written feedback |
 | `TUTORLOOP_MODEL` | `claude-sonnet-5-5` | Model for feedback |
+
+## Privacy and AI allowance
+
+Each coach accepts the terms once and confirms they have permission from students, or from parents or guardians for students under 18. The site serves `/privacy` and `/terms`, coaches can download or delete all their data from the Account page, and the AI only receives move data, never usernames or raw PGN. Coaches can add their own Anthropic key (stored encrypted, never shown again). The policy text is a starting point and not legal advice, so have a lawyer review it before you invite the public.
 
 ## How it works
 

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from .accounts import LOCAL_EMAIL, AccountStore, normalize_email
 from .config import Settings
+from .legal import TERMS_VERSION
 
 log = logging.getLogger("tutorloop.mail")
 COOKIE = "tl_session"
@@ -163,7 +164,9 @@ def build_router(settings: Settings, accounts: AccountStore, mailer: Mailer, htt
 
     @r.get("/api/me")
     def me(coach: dict = Depends(current_coach)):
-        return {"email": coach["email"], "name": coach["name"], "local": coach["email"] == LOCAL_EMAIL}
+        local = coach["email"] == LOCAL_EMAIL
+        return {"email": coach["email"], "name": coach["name"], "local": local,
+                "needs_terms": settings.require_login is not False and coach.get("terms_version") != TERMS_VERSION}
 
     @r.post("/api/auth/magic")
     def magic(body: MagicIn):

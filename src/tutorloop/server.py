@@ -8,7 +8,7 @@ from importlib import resources
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -18,7 +18,9 @@ from .auth import COOKIE, Mailer, build_router, make_current_coach, make_mailer
 from .chesscom import ChessComClient, ChessComError, PlayerNotFound
 from .config import Settings
 from .db import Store
-from .feedback import LLM, explain_drill, generate_report, latest_report, make_llm
+from .keybox import KeyBox
+from .legal import TERMS_VERSION, render_privacy, render_terms
+from .feedback import LLM, AnthropicLLM, LimitedLLM, explain_drill, generate_report, latest_report, make_llm
 from .patterns import profile
 from .sync import sync_student
 
@@ -52,6 +54,16 @@ class DeleteAccountIn(BaseModel):
     confirm_email: str
 
 
+class TermsIn(BaseModel):
+    agree_terms: bool = False
+    have_permission: bool = False
+
+
+class KeyIn(BaseModel):
+    provider: str = "anthropic"
+    api_key: str
+
+
 EXPORT_TABLES = ["students", "games", "moves", "drills", "attempts", "assignments", "assignment_drills",
                  "reports", "explanations"]
 
@@ -59,13 +71,14 @@ EXPORT_TABLES = ["students", "games", "moves", "drills", "attempts", "assignment
 def create_app(settings: Settings | None = None, accounts: AccountStore | None = None,
                registry: StoreRegistry | None = None, client: ChessComClient | None = None,
                llm: LLM | None = None, mailer: Mailer | None = None,
-               oauth_http: httpx.Client | None = None) -> FastAPI:
+               oauth_http: httpx.Client | None = None, keybox: KeyBox | None = None) -> FastAPI:
     settings = settings or Settings()
     accounts = accounts or AccountStore(f"{settings.data_dir}/accounts.db")
     registry = registry or StoreRegistry(settings.data_dir)
     client = client or ChessComClient(contact=settings.contact)
     llm = llm if llm is not None else make_llm(settings)
     mailer = mailer or make_mailer(settings)
+    keybox = keybox or KeyBox.load(settings)
     app = FastAPI(title="Tutor Loop")
     jobs: dict[str, dict] = {}
     busy: set[tuple[int, str]] = set()
@@ -73,8 +86,26 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
     current_coach = make_current_coach(settings, accounts)
     app.include_router(build_router(settings, accounts, mailer, oauth_http or httpx.Client(timeout=15), current_coach))
 
-    def coach_store(c: dict = Depends(current_coach)) -> Store:
+    def accepted_coach(c: dict = Depends(current_coach)) -> dict:
+        """A signed-in coach who has accepted the current terms. Export and deletion skip this check on purpose."""
+        if settings.require_login is not False and c.get("terms_version") != TERMS_VERSION:
+            raise HTTPException(403, "terms_required")
+        return c
+
+    def coach_store(c: dict = Depends(accepted_coach)) -> Store:
         return registry.get(c["id"])
+
+    def llm_for(c: dict) -> LLM | None:
+        """The coach's own key if they added one (no cap), else the shared key with a monthly cap."""
+        row = accounts.get_key(c["id"])
+        if row:
+            plain = keybox.decrypt(row["key_enc"])
+            if plain:
+                try:
+                    return AnthropicLLM(plain, settings.model)
+                except ImportError:
+                    return None
+        return LimitedLLM(llm, accounts, c["id"], settings.llm_monthly_calls) if llm else None
 
     @app.get("/api/health")
     def health():
@@ -105,7 +136,7 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
 
     # ---- sync loop (runs in the background; poll the job) ----
     @app.post("/api/students/{username}/sync")
-    def start_sync(username: str, body: SyncIn | None = None, c: dict = Depends(current_coach)):
+    def start_sync(username: str, body: SyncIn | None = None, c: dict = Depends(accepted_coach)):
         store = registry.get(c["id"])
         key = (c["id"], username)
         if key in busy:
@@ -117,7 +148,7 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         def run():
             try:
                 jobs[job_id]["result"] = sync_student(
-                    store, username, settings, client, llm, limit=(body.limit if body else 100),
+                    store, username, settings, client, llm_for(c), limit=(body.limit if body else 100),
                     progress=lambda m: jobs[job_id]["messages"].append(m))
                 jobs[job_id]["status"] = "done"
             except PlayerNotFound as exc:
@@ -133,7 +164,7 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         return {"job": job_id}
 
     @app.get("/api/jobs/{job_id}")
-    def job(job_id: str, c: dict = Depends(current_coach)):
+    def job(job_id: str, c: dict = Depends(accepted_coach)):
         j = jobs.get(job_id)
         if not j or j["coach_id"] != c["id"]:
             raise HTTPException(404, "Unknown job")
@@ -151,8 +182,8 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
                 "assignments": coach.list_assignments(store, username)}
 
     @app.post("/api/students/{username}/report")
-    def refresh_report(username: str, store: Store = Depends(coach_store)):
-        return generate_report(store, username, llm)
+    def refresh_report(username: str, c: dict = Depends(accepted_coach)):
+        return generate_report(registry.get(c["id"]), username, llm_for(c))
 
     @app.get("/api/practice/{username}/next")
     def practice_next(username: str, theme: str | None = None, store: Store = Depends(coach_store)):
@@ -160,15 +191,16 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         return {"drill": d, "counts": drills.counts(store, username)}
 
     @app.post("/api/practice/{username}/drills/{drill_id}")
-    def practice_attempt(username: str, drill_id: int, body: AttemptIn, store: Store = Depends(coach_store)):
+    def practice_attempt(username: str, drill_id: int, body: AttemptIn, c: dict = Depends(accepted_coach)):
+        store = registry.get(c["id"])
         owner = store.one("SELECT username FROM drills WHERE id=?", (drill_id,))
         if not owner or owner["username"] != username:
             raise HTTPException(404, "Unknown drill")
-        return _attempt(store, drill_id, body.move, None)
+        return _attempt(store, drill_id, body.move, None, c)
 
     # ---- assignments (coach side) ----
     @app.post("/api/students/{username}/assignments")
-    def new_assignment(username: str, body: AssignmentIn, c: dict = Depends(current_coach)):
+    def new_assignment(username: str, body: AssignmentIn, c: dict = Depends(accepted_coach)):
         store = registry.get(c["id"])
         try:
             # The coach id travels inside the token so a student's link finds the right database.
@@ -179,7 +211,7 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         return {"token": token, "path": f"/#/a/{token}"}
 
     @app.get("/api/assignments/{token}/results")
-    def assignment_results(token: str, c: dict = Depends(current_coach)):
+    def assignment_results(token: str, c: dict = Depends(accepted_coach)):
         if not token.startswith(f"{c['id']}."):
             raise HTTPException(404, "Unknown assignment")
         r = coach.results(registry.get(c["id"]), token)
@@ -188,35 +220,77 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         return r
 
     # ---- assignments (student side: the unguessable link is the credential) ----
-    def store_for_token(token: str) -> Store:
+    def owner_of(token: str) -> tuple[dict, Store]:
         cid, _, _ = token.partition(".")
-        if not cid.isdigit() or not accounts.get_coach(int(cid)):
+        owner = accounts.get_coach(int(cid)) if cid.isdigit() else None
+        if not owner:
             raise HTTPException(404, "Unknown assignment")
-        return registry.get(int(cid))
+        return owner, registry.get(owner["id"])
 
     @app.get("/api/a/{token}")
     def assignment(token: str):
-        v = coach.student_view(store_for_token(token), token)
+        v = coach.student_view(owner_of(token)[1], token)
         if not v:
             raise HTTPException(404, "Unknown assignment")
         return v
 
     @app.post("/api/a/{token}/drills/{drill_id}")
     def assignment_attempt(token: str, drill_id: int, body: AttemptIn):
-        store = store_for_token(token)
+        owner, store = owner_of(token)
         if not coach.drill_in_assignment(store, token, drill_id):
             raise HTTPException(404, "Unknown drill")
-        return _attempt(store, drill_id, body.move, token)
+        return _attempt(store, drill_id, body.move, token, owner)  # the coach's allowance or key pays for explanations
 
-    def _attempt(store: Store, drill_id: int, move: str, token: str | None) -> dict:
+    def _attempt(store: Store, drill_id: int, move: str, token: str | None, owner: dict) -> dict:
         try:
             result = drills.grade(store, drill_id, move, token)
         except ValueError as exc:
             raise HTTPException(400, str(exc))
-        result["explanation"] = explain_drill(store, drill_id, llm)["body"]
+        result["explanation"] = explain_drill(store, drill_id, llm_for(owner))["body"]
         if token:
             result["progress"] = coach._progress(store, token)
         return result
+
+    # ---- terms, AI allowance and keys ----
+    @app.post("/api/me/accept-terms")
+    def accept_terms(body: TermsIn, c: dict = Depends(current_coach)):
+        if not (body.agree_terms and body.have_permission):
+            raise HTTPException(400, "Please tick both boxes to continue")
+        accounts.accept_terms(c["id"], TERMS_VERSION)
+        return {"ok": True}
+
+    def ai_status(c: dict) -> dict:
+        row = accounts.get_key(c["id"])
+        return {"available": bool(llm) or bool(row), "own_key": bool(row), "provider": row["provider"] if row else None,
+                "last4": row["last4"] if row else None, "used": accounts.llm_calls(c["id"]),
+                "limit": settings.llm_monthly_calls, "operator_key": bool(llm)}
+
+    @app.get("/api/me/ai")
+    def get_ai(c: dict = Depends(accepted_coach)):
+        return ai_status(c)
+
+    @app.put("/api/me/ai")
+    def set_ai(body: KeyIn, c: dict = Depends(accepted_coach)):
+        key = body.api_key.strip()
+        if body.provider != "anthropic":
+            raise HTTPException(400, "Only Anthropic keys are supported right now")
+        if not key.startswith("sk-ant-") or len(key) < 20 or len(key) > 400 or any(ch.isspace() for ch in key):
+            raise HTTPException(400, "That does not look like an Anthropic API key (it starts with sk-ant-)")
+        accounts.set_key(c["id"], body.provider, keybox.encrypt(key), key[-4:])
+        return ai_status(c)
+
+    @app.delete("/api/me/ai")
+    def remove_ai_key(c: dict = Depends(accepted_coach)):
+        accounts.delete_key(c["id"])
+        return ai_status(c)
+
+    @app.get("/privacy")
+    def privacy():
+        return HTMLResponse(render_privacy(settings))
+
+    @app.get("/terms")
+    def terms():
+        return HTMLResponse(render_terms(settings))
 
     # ---- your data: export and delete ----
     @app.get("/api/me/export")

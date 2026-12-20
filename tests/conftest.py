@@ -77,4 +77,7 @@ def build_app(settings, client=None, store=None, llm=None, **kw):
     if store is not None:
         registry.set(accounts.local_coach()["id"], store)
     client = client or ChessComClient(http=mock_chesscom(), pause=0)
+    from cryptography.fernet import Fernet
+    from tutorloop.keybox import KeyBox
+    kw.setdefault("keybox", KeyBox(Fernet.generate_key()))
     return create_app(settings, accounts, registry, client, llm, **kw), accounts, registry
