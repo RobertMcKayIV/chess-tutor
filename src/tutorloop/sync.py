@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
@@ -33,9 +34,8 @@ def store_games(store: Store, username: str, games: list[RawGame]) -> int:
         opponent = g.black if color == "white" else g.white
         eco_url = h.get("ECOUrl", "")
         opening = eco_url.rsplit("/", 1)[-1].replace("-", " ") if eco_url else None
-        # Trim the long move tails in ECOUrl slugs, e.g. "...-4.Nf3-Nc6" -> keep the name part
-        if opening:
-            opening = opening.split(" 1.")[0].split(" 2.")[0].split(" 3.")[0].split(" 4.")[0].strip()
+        if opening:  # drop the move tail some slugs carry, e.g. "...-5.Qd2-Nd7-6.Nf3"
+            opening = re.split(r"\.\.\.|\s\d+\.", opening)[0].strip()
         store.execute(
             "INSERT INTO games (id, username, url, end_time, time_class, time_control, color, result, opponent, "
             "rating, opp_rating, eco, opening, pgn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

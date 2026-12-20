@@ -107,7 +107,8 @@ def fallback_report(digest: dict, changes: list[str]) -> str:
     parts.append(opener.strip())
     for w in digest["weaknesses"][:2]:
         ex = w["examples"][0] if w["examples"] else None
-        line = f"{w['label']} came up {w['count']} times across {w['games']} games."
+        line = (f"{w['label']} came up {w['count']} time{'s' if w['count'] != 1 else ''} "
+                f"across {w['games']} game{'s' if w['games'] != 1 else ''}.")
         if ex:
             line += (f" At move {ex['move_number']} you played {ex['played']} when {ex['best']} was better.")
         parts.append(line)
