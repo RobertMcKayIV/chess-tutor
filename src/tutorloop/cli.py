@@ -24,23 +24,34 @@ def main(argv: list[str] | None = None) -> int:
     sync.add_argument("--limit", type=int, default=100, help="games to pull on a first sync")
     sync.add_argument("--depth", type=int, help="engine depth (default 14)")
 
+    sync.add_argument("--coach", default=None, help="email of the coach account that owns these students")
+
     args = parser.parse_args(argv)
     settings = Settings()
 
     if args.cmd == "serve":
         import uvicorn
         from .server import create_app
-        if args.host not in ("127.0.0.1", "localhost", "::1") and not settings.coach_token:
-            print("Refusing to listen on a public address without TUTORLOOP_COACH_TOKEN set.\n"
-                  "Anyone who reaches this server could read every student's data. Set a token, "
-                  "or use --host 127.0.0.1.", file=sys.stderr)
+        local = args.host in ("127.0.0.1", "localhost", "::1")
+        if settings.require_login is None:
+            settings.require_login = not local  # a public address always needs sign-in
+        if not local and settings.require_login is False:
+            print("Refusing to serve a public address with sign-in turned off.", file=sys.stderr)
             return 2
+        if settings.require_login and not (settings.smtp_host or settings.google_client_id or settings.github_client_id):
+            print("Note: no email or OAuth settings found. Sign-in links will be printed in this log.", file=sys.stderr)
         uvicorn.run(create_app(settings), host=args.host, port=args.port)
         return 0
 
+    from .accounts import AccountStore, StoreRegistry
     if args.depth:
         settings.depth = args.depth
-    store = Store(settings.db_path)
+    accounts = AccountStore(f"{settings.data_dir}/accounts.db")
+    who = accounts.find_or_create_coach(args.coach) if args.coach else accounts.local_coach()
+    if not who:
+        print("That is not a valid email address.", file=sys.stderr)
+        return 1
+    store = StoreRegistry(settings.data_dir).get(who["id"])
     names = args.usernames or [r["username"] for r in store.query("SELECT username FROM students")]
     if not names:
         print("No students yet. Pass a chess.com username: tutorloop sync <username>", file=sys.stderr)

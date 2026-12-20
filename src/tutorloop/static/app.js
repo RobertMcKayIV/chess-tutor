@@ -18,19 +18,14 @@ const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "-";
 
 async function api(path, opts = {}) {
   const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
-  const tok = localStorage.getItem("coachToken");
-  if (tok) headers["X-Coach-Token"] = tok;
   const res = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
-  if (res.status === 401) {
-    const t = prompt("This server needs the coach token:");
-    if (t) { localStorage.setItem("coachToken", t); return api(path, opts); }
-  }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !location.hash.startsWith("#/login")) { location.hash = "#/login"; throw new Error("Please sign in."); }
   if (!res.ok) throw new Error(data.detail || res.statusText);
   return data;
 }
 
-function mount(...nodes) { $app.replaceChildren(...nodes.flat()); window.scrollTo(0, 0); }
+function mount(...nodes) { $app.replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
 function fail(e) { mount(h("div", { class: "card err" }, String(e.message || e))); }
 
 async function pollJob(id, onMsg) {
@@ -106,7 +101,9 @@ async function student(user) {
     h("h2", {}, "Recurring weaknesses"), weak.length ? weak : h("p", { class: "muted" }, "No patterns yet. They appear once the same kind of mistake shows up in several games."),
     p.openings.length ? [h("h2", {}, "Openings where mistakes cluster"), h("div", { class: "card" }, h("table", {}, h("tbody", {}, p.openings.map(o => h("tr", {}, h("td", {}, o.opening), h("td", {}, "as " + o.color), h("td", {}, `${o.opening_mistakes} opening mistakes in ${o.games} games`))))))] : null,
     h("h2", {}, "Assignments"), d.assignments.length ? h("div", { class: "card" }, h("table", {}, h("tbody", {}, assignRows))) : h("p", { class: "muted" }, "None yet."),
-    h("h2", {}, "Coach note"), note, h("p", {}, h("button", { onclick: async () => { await api(`/api/students/${encodeURIComponent(user)}/note`, { method: "PUT", body: { note: note.value } }); } }, "Save note")));
+    h("h2", {}, "Coach note"), note, h("p", {}, h("button", { onclick: async () => { await api(`/api/students/${encodeURIComponent(user)}/note`, { method: "PUT", body: { note: note.value } }); } }, "Save note")),
+    h("h2", {}, "Remove student"), h("p", { class: "muted small" }, "Deletes this student and all their games, drills and assignments from your account."),
+    h("button", { onclick: async () => { if (!confirm(`Delete ${user} and everything stored about them?`)) return; await api(`/api/students/${encodeURIComponent(user)}`, { method: "DELETE" }); location.hash = "#/"; } }, "Remove " + user));
 }
 
 async function makeAssignment(user, theme, themeLabel) {
@@ -172,18 +169,79 @@ async function results(token) {
     h("p", { class: "row" }, h("span", {}, "Student link:"), h("span", { class: "link" }, location.origin + "/#/a/" + token)));
 }
 
+// ---------- sign in and account ----------
+async function login(params) {
+  const token = params.get("token");
+  if (token) {
+    const msg = h("p", { class: "muted" }, "Signing you in...");
+    mount(h("h1", {}, "Sign in"), h("div", { class: "card" }, msg, h("button", { class: "primary", onclick: async () => {
+      try { await api("/api/auth/magic/verify", { method: "POST", body: { token } }); location.hash = "#/"; }
+      catch (e) { msg.className = "err"; msg.textContent = e.message; } } }, "Finish signing in")));
+    msg.textContent = "Your link is ready. Press the button to finish signing in.";
+    return;
+  }
+  const cfg = await (await fetch("/api/auth/config")).json();
+  const errors = { failed: "Sign-in did not work. Please try again.", not_allowed: "This email is not on the invite list yet." };
+  const err = params.get("error");
+  const status = h("p", { class: "small" });
+  const email = h("input", { type: "email", placeholder: "you@example.com", "aria-label": "Email address", autocomplete: "email" });
+  const send = async () => {
+    status.className = "small muted"; status.textContent = "Sending...";
+    try { const r = await api("/api/auth/magic", { method: "POST", body: { email: email.value } }); status.textContent = r.message; }
+    catch (e) { status.className = "small err"; status.textContent = e.message; }
+  };
+  email.addEventListener("keydown", (e) => e.key === "Enter" && send());
+  const names = { google: "Continue with Google", github: "Continue with GitHub" };
+  mount(h("h1", {}, "Sign in to Tutor Loop"),
+    cfg.closed_beta ? h("p", { class: "muted" }, "Tutor Loop is invite-only right now.") : h("p", { class: "muted" }, "Coaches sign in to manage students. Students never need an account."),
+    err ? h("div", { class: "banner" }, errors[err] || errors.failed) : null,
+    h("div", { class: "card", style: "max-width:420px" },
+      cfg.providers.map(p => h("p", {}, h("a", { class: "btn", style: "width:100%;text-align:center", href: `/auth/${p}/start` }, names[p]))),
+      cfg.providers.length ? h("p", { class: "muted small" }, "or use your email") : null,
+      h("div", { class: "row" }, email, h("button", { class: "primary", onclick: send }, "Email me a link")), status));
+}
+
+async function account() {
+  const me = await api("/api/me");
+  const confirmBox = h("input", { placeholder: me.email, "aria-label": "Type your email to confirm" });
+  mount(h("p", {}, h("a", { href: "#/" }, "All students")), h("h1", {}, "Account"), h("p", { class: "muted" }, me.local ? "Running locally, no sign-in." : me.email),
+    h("h2", {}, "Your data"), h("div", { class: "card" }, h("p", {}, "Download everything stored for your account: students, games, analysis, drills, and assignments."),
+      h("a", { class: "btn", href: "/api/me/export", download: "tutor-loop-export.json" }, "Download my data")),
+    h("h2", {}, "Delete account"), h("div", { class: "card" },
+      h("p", {}, "This permanently deletes your account and every student, game, drill and assignment under it. Students' assignment links stop working. It cannot be undone."),
+      h("div", { class: "row" }, confirmBox, h("button", { onclick: async () => {
+        try { await api("/api/me", { method: "DELETE", body: { confirm_email: confirmBox.value } }); location.hash = "#/login"; refreshHeader(); }
+        catch (e) { alert(e.message); } } }, "Delete everything"))));
+}
+
+async function refreshHeader() {
+  const box = document.getElementById("status");
+  const res = await fetch("/api/me");
+  if (!res.ok) { box.replaceChildren(); return; }
+  const me = await res.json();
+  const signOut = h("a", { href: "#/login", onclick: async (e) => {
+    e.preventDefault(); await fetch("/api/auth/logout", { method: "POST" }); box.replaceChildren(); location.hash = "#/login"; } }, "Sign out");
+  box.replaceChildren(h("span", {}, me.local ? "Local mode " : me.email + " ", h("a", { href: "#/account" }, "Account"),
+    me.local ? null : [" ", signOut]));
+}
+
 // ---------- router ----------
 async function route() {
-  const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
+  const parts = path.split("/").map(decodeURIComponent);
+  const params = new URLSearchParams(query || "");
   const student_view = parts[0] === "a";
   document.getElementById("top").style.display = student_view ? "none" : "";
   try {
-    if (parts[0] === "s" && parts[1]) await student(parts[1]);
+    if (parts[0] === "login") await login(params);
+    else if (parts[0] === "account") await account();
+    else if (parts[0] === "s" && parts[1]) await student(parts[1]);
     else if (parts[0] === "practice" && parts[1]) await practice(parts[1]);
-    else if (parts[0] === "a" && parts[1]) await assignment(parts[1]);
-    else if (parts[0] === "r" && parts[1]) await results(parts[1]);
+    else if (parts[0] === "a" && parts[1]) await assignment(parts.slice(1).join("/"));
+    else if (parts[0] === "r" && parts[1]) await results(parts.slice(1).join("/"));
     else await roster();
-  } catch (e) { fail(e); }
+  } catch (e) { if (location.hash.startsWith("#/login")) return; fail(e); }
+  if (!student_view) refreshHeader();
 }
 window.addEventListener("hashchange", route);
 route();

@@ -34,7 +34,7 @@ tutorloop serve                               # http://127.0.0.1:8000
 Add a chess.com username in the browser and press Sync. To run the loop from cron instead:
 
 ```bash
-tutorloop sync                # everyone on the roster
+tutorloop sync                # everyone on the local roster
 tutorloop sync some_username  # one player, added to the roster if new
 ```
 
@@ -46,18 +46,34 @@ tutorloop sync some_username  # one player, added to the roster if new
 4. Send the link. Students open it, play the positions on the board, and get an explanation after each answer.
 5. Open Results to see who finished what, and which drills took several tries.
 
-If you host this on a network other than your own machine, set `TUTORLOOP_COACH_TOKEN`. Coach and roster routes then require the token, while assignment links stay open to anyone who has the link.
+## Accounts and hosting
+
+On your own machine (`tutorloop serve`) there is no sign-in. On any public address the app requires one, and each coach sees only their own students. Coaches sign in with Google, GitHub, or an emailed link. Students never sign in; they open the assignment link.
+
+Each coach's data lives in its own database file under `TUTORLOOP_DATA`, so one coach's queries cannot reach another's data. Deleting an account deletes that file, and the Account page offers a full JSON export.
+
+To run it for others, set these:
+
+- `TUTORLOOP_BASE_URL`: the public address, for example `https://your-app.fly.dev`.
+- `TUTORLOOP_ALLOWED_EMAILS`: optional. A comma-separated invite list. Leave it empty to let anyone sign up.
+- Email links: set `TUTORLOOP_SMTP_HOST`, `TUTORLOOP_SMTP_PORT`, `TUTORLOOP_SMTP_USER`, `TUTORLOOP_SMTP_PASSWORD` and `TUTORLOOP_MAIL_FROM` for any email service that offers SMTP. With none of these set, sign-in links are printed in the server log, which works for a single operator testing.
+- Google: create an OAuth client at the Google Cloud console and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The redirect URI is `<base url>/auth/google/callback`.
+- GitHub: create an OAuth app in GitHub's developer settings and set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The callback URL is `<base url>/auth/github/callback`.
+
+Google and GitHub buttons appear only when their settings are present. The same email address always maps to the same account, whichever way the coach signs in.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TUTORLOOP_DB` | `tutorloop.db` | SQLite file |
+| `TUTORLOOP_DATA` | `tutorloop-data` | Folder for account and per-coach databases |
 | `STOCKFISH_PATH` | auto-detected | Engine binary |
 | `TUTORLOOP_DEPTH` | `14` | Engine depth per position |
 | `TUTORLOOP_WORKERS` | up to 4 | Parallel engine processes |
 | `TUTORLOOP_CONTACT` | none | Contact detail added to the User-Agent sent to chess.com |
-| `TUTORLOOP_COACH_TOKEN` | none | Protects coach routes |
+| `TUTORLOOP_BASE_URL` | `http://127.0.0.1:8000` | Public address, used in sign-in links |
+| `TUTORLOOP_ALLOWED_EMAILS` | empty | Invite list; empty allows anyone |
+| `TUTORLOOP_REQUIRE_LOGIN` | auto | Sign-in is on for public addresses, off for local use |
 | `ANTHROPIC_API_KEY` | none | Enables LLM-written feedback |
 | `TUTORLOOP_MODEL` | `claude-sonnet-5-5` | Model for feedback |
 

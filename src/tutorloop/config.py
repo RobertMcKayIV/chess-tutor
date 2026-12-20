@@ -19,15 +19,42 @@ def find_stockfish() -> str | None:
     return None
 
 
+def _csv_set(name: str) -> set[str]:
+    return {e.strip().lower() for e in os.environ.get(name, "").split(",") if e.strip()}
+
+
+def _opt_bool(name: str) -> bool | None:
+    v = os.environ.get(name)
+    return None if v is None else v.strip().lower() in ("1", "true", "yes", "on")
+
+
 @dataclass
 class Settings:
-    db_path: str = field(default_factory=lambda: os.environ.get("TUTORLOOP_DB", "tutorloop.db"))
+    # Everything lives under one folder: accounts.db plus one database file per coach.
+    data_dir: str = field(default_factory=lambda: os.environ.get("TUTORLOOP_DATA", "tutorloop-data"))
     stockfish_path: str | None = field(default_factory=find_stockfish)
     depth: int = field(default_factory=lambda: int(os.environ.get("TUTORLOOP_DEPTH", "14")))
     workers: int = field(default_factory=lambda: int(os.environ.get("TUTORLOOP_WORKERS", str(min(4, os.cpu_count() or 1)))))
     # chess.com asks API clients to identify themselves with contact details.
     contact: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_CONTACT"))
-    # If set, coach and owner endpoints require this token. Student assignment links never do.
-    coach_token: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_COACH_TOKEN"))
     model: str = field(default_factory=lambda: os.environ.get("TUTORLOOP_MODEL", "claude-sonnet-5-5"))
     anthropic_key: str | None = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY"))
+
+    # --- accounts ---
+    # None means "decide from the listen address": local use needs no login, any public address does.
+    require_login: bool | None = field(default_factory=lambda: _opt_bool("TUTORLOOP_REQUIRE_LOGIN"))
+    # Public address of this site, used in sign-in links and OAuth redirects, e.g. https://chess-tutor.fly.dev
+    base_url: str = field(default_factory=lambda: os.environ.get("TUTORLOOP_BASE_URL", "http://127.0.0.1:8000").rstrip("/"))
+    # Comma-separated emails allowed to create accounts. Empty means anyone may sign up.
+    allowed_emails: set = field(default_factory=lambda: _csv_set("TUTORLOOP_ALLOWED_EMAILS"))
+    session_days: int = 30
+    google_client_id: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_ID"))
+    google_client_secret: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_SECRET"))
+    github_client_id: str | None = field(default_factory=lambda: os.environ.get("GITHUB_CLIENT_ID"))
+    github_client_secret: str | None = field(default_factory=lambda: os.environ.get("GITHUB_CLIENT_SECRET"))
+    # Outgoing email for magic links. Without SMTP settings, links are written to the server log instead.
+    smtp_host: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_SMTP_HOST"))
+    smtp_port: int = field(default_factory=lambda: int(os.environ.get("TUTORLOOP_SMTP_PORT", "587")))
+    smtp_user: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_SMTP_USER"))
+    smtp_password: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_SMTP_PASSWORD"))
+    mail_from: str | None = field(default_factory=lambda: os.environ.get("TUTORLOOP_MAIL_FROM"))

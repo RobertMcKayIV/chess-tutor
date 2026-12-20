@@ -1,16 +1,20 @@
 """FastAPI app: JSON API plus a no-build static UI."""
 from __future__ import annotations
 
+import json
 import threading
 import uuid
 from importlib import resources
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import coach, drills
+from .accounts import AccountStore, StoreRegistry
+from .auth import COOKIE, Mailer, build_router, make_current_coach, make_mailer
 from .chesscom import ChessComClient, ChessComError, PlayerNotFound
 from .config import Settings
 from .db import Store
@@ -44,61 +48,71 @@ class AttemptIn(BaseModel):
     move: str
 
 
-def create_app(settings: Settings | None = None, store: Store | None = None,
-               client: ChessComClient | None = None, llm: LLM | None = None) -> FastAPI:
+class DeleteAccountIn(BaseModel):
+    confirm_email: str
+
+
+EXPORT_TABLES = ["students", "games", "moves", "drills", "attempts", "assignments", "assignment_drills",
+                 "reports", "explanations"]
+
+
+def create_app(settings: Settings | None = None, accounts: AccountStore | None = None,
+               registry: StoreRegistry | None = None, client: ChessComClient | None = None,
+               llm: LLM | None = None, mailer: Mailer | None = None,
+               oauth_http: httpx.Client | None = None) -> FastAPI:
     settings = settings or Settings()
-    store = store or Store(settings.db_path)
+    accounts = accounts or AccountStore(f"{settings.data_dir}/accounts.db")
+    registry = registry or StoreRegistry(settings.data_dir)
     client = client or ChessComClient(contact=settings.contact)
     llm = llm if llm is not None else make_llm(settings)
+    mailer = mailer or make_mailer(settings)
     app = FastAPI(title="Tutor Loop")
     jobs: dict[str, dict] = {}
-    busy: set[str] = set()
+    busy: set[tuple[int, str]] = set()
 
-    def require_coach(authorization: str | None = Header(default=None), x_coach_token: str | None = Header(default=None)):
-        if not settings.coach_token:
-            return
-        supplied = x_coach_token or (authorization or "").removeprefix("Bearer ").strip()
-        if supplied != settings.coach_token:
-            raise HTTPException(401, "Coach token required")
+    current_coach = make_current_coach(settings, accounts)
+    app.include_router(build_router(settings, accounts, mailer, oauth_http or httpx.Client(timeout=15), current_coach))
 
-    coach_only = [Depends(require_coach)]
+    def coach_store(c: dict = Depends(current_coach)) -> Store:
+        return registry.get(c["id"])
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "engine": bool(settings.stockfish_path), "llm": llm is not None,
-                "auth_required": bool(settings.coach_token)}
+        return {"ok": True, "engine": bool(settings.stockfish_path), "llm": llm is not None}
 
     # ---- roster ----
-    @app.get("/api/students", dependencies=coach_only)
-    def students():
+    @app.get("/api/students")
+    def students(store: Store = Depends(coach_store)):
         return coach.roster(store)
 
-    @app.post("/api/students", dependencies=coach_only)
-    def add_student(body: StudentIn):
+    @app.post("/api/students")
+    def add_student(body: StudentIn, store: Store = Depends(coach_store)):
         name = body.username.strip()
         if not name or not name.replace("_", "").replace("-", "").isalnum():
             raise HTTPException(400, "Enter a chess.com username")
         coach.add_student(store, name)
         return {"username": name}
 
-    @app.delete("/api/students/{username}", dependencies=coach_only)
-    def remove_student(username: str):
+    @app.delete("/api/students/{username}")
+    def remove_student(username: str, store: Store = Depends(coach_store)):
         coach.remove_student(store, username)
         return {"ok": True}
 
-    @app.put("/api/students/{username}/note", dependencies=coach_only)
-    def set_note(username: str, body: NoteIn):
+    @app.put("/api/students/{username}/note")
+    def set_note(username: str, body: NoteIn, store: Store = Depends(coach_store)):
         store.execute("UPDATE students SET coach_note=? WHERE username=?", (body.note, username))
         return {"ok": True}
 
     # ---- sync loop (runs in the background; poll the job) ----
-    @app.post("/api/students/{username}/sync", dependencies=coach_only)
-    def start_sync(username: str, body: SyncIn | None = None):
-        if username in busy:
+    @app.post("/api/students/{username}/sync")
+    def start_sync(username: str, body: SyncIn | None = None, c: dict = Depends(current_coach)):
+        store = registry.get(c["id"])
+        key = (c["id"], username)
+        if key in busy:
             raise HTTPException(409, "A sync is already running for this student")
         job_id = uuid.uuid4().hex[:10]
-        jobs[job_id] = {"status": "running", "messages": [], "result": None, "error": None}
-        busy.add(username)
+        jobs[job_id] = {"coach_id": c["id"], "status": "running", "messages": [], "result": None, "error": None}
+        busy.add(key)
 
         def run():
             try:
@@ -113,20 +127,21 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
             except Exception as exc:  # surface anything else to the UI instead of dying silently
                 jobs[job_id].update(status="error", error=str(exc))
             finally:
-                busy.discard(username)
+                busy.discard(key)
 
         threading.Thread(target=run, daemon=True).start()
         return {"job": job_id}
 
-    @app.get("/api/jobs/{job_id}", dependencies=coach_only)
-    def job(job_id: str):
-        if job_id not in jobs:
+    @app.get("/api/jobs/{job_id}")
+    def job(job_id: str, c: dict = Depends(current_coach)):
+        j = jobs.get(job_id)
+        if not j or j["coach_id"] != c["id"]:
             raise HTTPException(404, "Unknown job")
-        return jobs[job_id]
+        return {k: v for k, v in j.items() if k != "coach_id"}
 
     # ---- profile, feedback, practice ----
-    @app.get("/api/students/{username}/profile", dependencies=coach_only)
-    def student_profile(username: str):
+    @app.get("/api/students/{username}/profile")
+    def student_profile(username: str, store: Store = Depends(coach_store)):
         row = store.one("SELECT * FROM students WHERE username=?", (username,))
         if not row:
             raise HTTPException(404, "Unknown student")
@@ -135,54 +150,65 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
                 "report": {"body": rep["body"], "source": rep["source"], "ts": rep["ts"]} if rep else None,
                 "assignments": coach.list_assignments(store, username)}
 
-    @app.post("/api/students/{username}/report", dependencies=coach_only)
-    def refresh_report(username: str):
+    @app.post("/api/students/{username}/report")
+    def refresh_report(username: str, store: Store = Depends(coach_store)):
         return generate_report(store, username, llm)
 
-    @app.get("/api/practice/{username}/next", dependencies=coach_only)
-    def practice_next(username: str, theme: str | None = None):
+    @app.get("/api/practice/{username}/next")
+    def practice_next(username: str, theme: str | None = None, store: Store = Depends(coach_store)):
         d = drills.next_drill(store, username, theme)
         return {"drill": d, "counts": drills.counts(store, username)}
 
-    @app.post("/api/practice/{username}/drills/{drill_id}", dependencies=coach_only)
-    def practice_attempt(username: str, drill_id: int, body: AttemptIn):
+    @app.post("/api/practice/{username}/drills/{drill_id}")
+    def practice_attempt(username: str, drill_id: int, body: AttemptIn, store: Store = Depends(coach_store)):
         owner = store.one("SELECT username FROM drills WHERE id=?", (drill_id,))
         if not owner or owner["username"] != username:
             raise HTTPException(404, "Unknown drill")
-        return _attempt(drill_id, body.move, None)
+        return _attempt(store, drill_id, body.move, None)
 
     # ---- assignments (coach side) ----
-    @app.post("/api/students/{username}/assignments", dependencies=coach_only)
-    def new_assignment(username: str, body: AssignmentIn):
+    @app.post("/api/students/{username}/assignments")
+    def new_assignment(username: str, body: AssignmentIn, c: dict = Depends(current_coach)):
+        store = registry.get(c["id"])
         try:
+            # The coach id travels inside the token so a student's link finds the right database.
             token = coach.create_assignment(store, username, body.title, body.note, body.theme, body.count,
-                                            body.drill_ids, body.due_ts)
+                                            body.drill_ids, body.due_ts, token_prefix=f"{c['id']}.")
         except ValueError as exc:
             raise HTTPException(400, str(exc))
         return {"token": token, "path": f"/#/a/{token}"}
 
-    @app.get("/api/assignments/{token}/results", dependencies=coach_only)
-    def assignment_results(token: str):
-        r = coach.results(store, token)
+    @app.get("/api/assignments/{token}/results")
+    def assignment_results(token: str, c: dict = Depends(current_coach)):
+        if not token.startswith(f"{c['id']}."):
+            raise HTTPException(404, "Unknown assignment")
+        r = coach.results(registry.get(c["id"]), token)
         if not r:
             raise HTTPException(404, "Unknown assignment")
         return r
 
     # ---- assignments (student side: the unguessable link is the credential) ----
+    def store_for_token(token: str) -> Store:
+        cid, _, _ = token.partition(".")
+        if not cid.isdigit() or not accounts.get_coach(int(cid)):
+            raise HTTPException(404, "Unknown assignment")
+        return registry.get(int(cid))
+
     @app.get("/api/a/{token}")
     def assignment(token: str):
-        v = coach.student_view(store, token)
+        v = coach.student_view(store_for_token(token), token)
         if not v:
             raise HTTPException(404, "Unknown assignment")
         return v
 
     @app.post("/api/a/{token}/drills/{drill_id}")
     def assignment_attempt(token: str, drill_id: int, body: AttemptIn):
+        store = store_for_token(token)
         if not coach.drill_in_assignment(store, token, drill_id):
             raise HTTPException(404, "Unknown drill")
-        return _attempt(drill_id, body.move, token)
+        return _attempt(store, drill_id, body.move, token)
 
-    def _attempt(drill_id: int, move: str, token: str | None) -> dict:
+    def _attempt(store: Store, drill_id: int, move: str, token: str | None) -> dict:
         try:
             result = drills.grade(store, drill_id, move, token)
         except ValueError as exc:
@@ -191,6 +217,24 @@ def create_app(settings: Settings | None = None, store: Store | None = None,
         if token:
             result["progress"] = coach._progress(store, token)
         return result
+
+    # ---- your data: export and delete ----
+    @app.get("/api/me/export")
+    def export_data(c: dict = Depends(current_coach)):
+        store = registry.get(c["id"])
+        data = {"account": {"email": c["email"], "name": c["name"], "created_ts": c["created_ts"]},
+                **{t: store.query(f"SELECT * FROM {t}") for t in EXPORT_TABLES}}
+        return Response(json.dumps(data, indent=1), media_type="application/json",
+                        headers={"Content-Disposition": 'attachment; filename="tutor-loop-export.json"'})
+
+    @app.delete("/api/me")
+    def delete_account(body: DeleteAccountIn, request: Request, response: Response, c: dict = Depends(current_coach)):
+        if body.confirm_email.strip().lower() != c["email"]:
+            raise HTTPException(400, "Type your account email to confirm deletion")
+        registry.delete(c["id"])
+        accounts.delete_coach(c["id"])
+        response.delete_cookie(COOKIE, path="/")
+        return {"ok": True}
 
     static = resources.files("tutorloop") / "static"
 

@@ -4,6 +4,7 @@ import pathlib
 import httpx
 import pytest
 
+from tutorloop.accounts import AccountStore, StoreRegistry
 from tutorloop.chesscom import ChessComClient
 from tutorloop.config import Settings
 from tutorloop.db import Store
@@ -64,5 +65,16 @@ def synced(settings):
 def settings():
     import shutil
     path = shutil.which("stockfish") or "/usr/games/stockfish"
-    return Settings(db_path=":memory:", stockfish_path=path, depth=8, workers=2, coach_token=None,
-                    anthropic_key=None)
+    return Settings(data_dir="unused", stockfish_path=path, depth=8, workers=2, anthropic_key=None,
+                    require_login=False, allowed_emails=set(), google_client_id=None, google_client_secret=None,
+                    github_client_id=None, github_client_secret=None, smtp_host=None, contact=None)
+
+
+def build_app(settings, client=None, store=None, llm=None, **kw):
+    """An app with in-memory accounts and stores. If `store` is given it becomes the local coach's data."""
+    from tutorloop.server import create_app
+    accounts, registry = AccountStore(), StoreRegistry(None)
+    if store is not None:
+        registry.set(accounts.local_coach()["id"], store)
+    client = client or ChessComClient(http=mock_chesscom(), pause=0)
+    return create_app(settings, accounts, registry, client, llm, **kw), accounts, registry

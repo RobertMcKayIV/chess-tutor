@@ -4,19 +4,18 @@ import chess
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import USER, mock_chesscom
+from conftest import USER, build_app, mock_chesscom
 from tutorloop.chesscom import ChessComClient
-from tutorloop.server import create_app
 
 
 @pytest.fixture
-def api(store, settings, client):
-    return TestClient(create_app(settings, store, client, llm=None))
+def api(settings, client):
+    return TestClient(build_app(settings, client)[0])
 
 
 @pytest.fixture
 def api_synced(synced, settings, client):
-    return TestClient(create_app(settings, synced, client, llm=None))
+    return TestClient(build_app(settings, client, store=synced)[0])
 
 
 def wait_for(api, job):
@@ -60,6 +59,7 @@ def test_coach_workflow(api):
 def test_bad_input(api):
     assert api.post("/api/students", json={"username": "../etc"}).status_code == 400
     assert api.get("/api/a/doesnotexist").status_code == 404
+    assert api.get("/api/a/999.abc").status_code == 404
     assert api.post("/api/a/nope/drills/1", json={"move": "e2e4"}).status_code == 404
 
 
@@ -72,19 +72,9 @@ def test_drill_must_belong_to_assignment(api_synced):
         assert api.post(f"/api/a/{token}/drills/{other}", json={"move": "e2e4"}).status_code == 404
 
 
-def test_coach_token_protects_coach_routes_only(store, settings, client):
-    settings.coach_token = "s3cret"
-    api = TestClient(create_app(settings, store, client, llm=None))
-    assert api.get("/api/students").status_code == 401
-    assert api.get("/api/students", headers={"X-Coach-Token": "wrong"}).status_code == 401
-    assert api.get("/api/students", headers={"X-Coach-Token": "s3cret"}).status_code == 200
-    assert api.get("/api/health").status_code == 200
-    assert api.get("/api/a/unknown").status_code == 404  # reachable without the token (then 404, not 401)
-
-
-def test_unknown_player_surfaces_as_job_error(store, settings):
+def test_unknown_player_surfaces_as_job_error(settings):
     c = ChessComClient(http=mock_chesscom(missing=True), pause=0)
-    api = TestClient(create_app(settings, store, c, llm=None))
+    api = TestClient(build_app(settings, c)[0])
     job = api.post("/api/students/ghost/sync", json={}).json()["job"]
     j = wait_for(api, job)
     assert j["status"] == "error" and "ghost" in j["error"]

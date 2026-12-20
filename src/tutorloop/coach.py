@@ -38,7 +38,8 @@ def roster(store: Store) -> list[dict]:
 
 
 def create_assignment(store: Store, username: str, title: str, note: str = "", theme: str | None = None,
-                      count: int = 5, drill_ids: list[int] | None = None, due_ts: int | None = None) -> str:
+                      count: int = 5, drill_ids: list[int] | None = None, due_ts: int | None = None,
+                      token_prefix: str = "") -> str:
     if drill_ids:
         valid = {r["id"] for r in store.query(
             f"SELECT id FROM drills WHERE username=? AND id IN ({','.join('?' * len(drill_ids))})",
@@ -53,7 +54,7 @@ def create_assignment(store: Store, username: str, title: str, note: str = "", t
             title = f"Drills: {theme_label(theme)}" if theme else "Mixed drills"
     if not ids:
         raise ValueError("No drills match. Sync the student's games first, or pick a different theme.")
-    token = secrets.token_urlsafe(12)
+    token = token_prefix + secrets.token_urlsafe(12)
     store.execute("INSERT INTO assignments (token, username, title, note, created_ts, due_ts) VALUES (?,?,?,?,?,?)",
                   (token, username, title or "Drills", note, now(), due_ts))
     for pos, did in enumerate(ids):

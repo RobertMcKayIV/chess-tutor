@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS explanations (
 class Store:
     """Thin thread-safe wrapper around one SQLite connection."""
 
-    def __init__(self, path: str = ":memory:"):
+    def __init__(self, path: str = ":memory:", schema: str = SCHEMA):
         self.path = path
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
@@ -129,7 +129,7 @@ class Store:
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._lock = threading.RLock()
         with self._lock:
-            self._conn.executescript(SCHEMA)
+            self._conn.executescript(schema)
             self._conn.commit()
 
     def query(self, sql: str, args: Iterable[Any] = ()) -> list[dict]:
@@ -145,6 +145,13 @@ class Store:
             cur = self._conn.execute(sql, tuple(args))
             self._conn.commit()
             return cur.lastrowid or 0
+
+    def run(self, sql: str, args: Iterable[Any] = ()) -> int:
+        """Execute and return the number of rows changed."""
+        with self._lock:
+            cur = self._conn.execute(sql, tuple(args))
+            self._conn.commit()
+            return cur.rowcount
 
     def close(self) -> None:
         with self._lock:

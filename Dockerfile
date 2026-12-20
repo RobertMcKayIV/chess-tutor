@@ -11,7 +11,7 @@ COPY src ./src
 RUN pip install --no-cache-dir ".[llm]"
 
 ENV STOCKFISH_PATH=/usr/games/stockfish \
-    TUTORLOOP_DB=/data/tutorloop.db \
+    TUTORLOOP_DATA=/data \
     TUTORLOOP_WORKERS=1
 
 EXPOSE 8080
