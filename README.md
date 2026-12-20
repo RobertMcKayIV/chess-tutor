@@ -103,4 +103,6 @@ Tests run against a mocked chess.com and a real Stockfish. See `CONTRIBUTING.md`
 
 ## License
 
-MIT. Stockfish is GPL-3.0 and runs as a separate process; install it yourself.
+GPL-3.0-or-later. See `LICENSE`. This matches python-chess, the library the app is built on, which is also GPL-3.0-or-later. Stockfish is GPL-3.0 too and runs as a separate process; install it yourself.
+
+Contributors sign a short CLA (see `CLA.md`) the first time they open a pull request. It lets the project owner relicense the code later, for example to offer a commercial license. A bot on the pull request walks you through it.

@@ -7,7 +7,7 @@ name = "tutor-loop"
 version = "0.1.0"
 description = "An open-source chess tutor that keeps learning from a player's whole game history."
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "GPL-3.0-or-later" }
 requires-python = ">=3.11"
 dependencies = [
   "chess>=2.0,<3",

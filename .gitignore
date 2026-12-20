@@ -7,3 +7,25 @@ __pycache__/
 build/
 dist/
 .env
+
+# SQLite side files (WAL mode) and local data: these hold real students' games
+*.db-wal
+*.db-shm
+*.sqlite*
+
+# Secrets
+.env.*
+!.env.example
+
+# Environments, editors, caches
+venv/
+.DS_Store
+.idea/
+.vscode/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# Never commit the engine binary
+stockfish*
