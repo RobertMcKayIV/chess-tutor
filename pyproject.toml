@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tutor-loop"
+version = "0.1.0"
+description = "An open-source chess tutor that keeps learning from a player's whole game history."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+  "chess>=2.0,<3",
+  "httpx>=0.27",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+llm = ["anthropic>=0.40"]
+dev = ["pytest>=8", "anthropic>=0.40"]
+
+[project.scripts]
+tutorloop = "tutorloop.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tutorloop = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
