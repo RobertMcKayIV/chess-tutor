@@ -4,8 +4,8 @@ from fastapi.testclient import TestClient
 
 from conftest import build_app
 from test_auth import Outbox, login_settings, new_client, sign_in  # noqa: F401
-from tutorloop.feedback import LimitedLLM, LimitReached
-from tutorloop.keybox import KeyBox
+from chess_tutor.feedback import LimitedLLM, LimitReached
+from chess_tutor.keybox import KeyBox
 
 KEY = "sk-ant-api03-SECRETSECRETSECRETSECRET1234"
 
@@ -51,7 +51,7 @@ def test_export_and_delete_work_before_accepting_terms(login_settings):
 
 
 def test_monthly_cap_stops_shared_key_use(login_settings):
-    from tutorloop.accounts import AccountStore
+    from chess_tutor.accounts import AccountStore
     acc = AccountStore()
     cid = acc.local_coach()["id"]
     inner = CountingLLM()

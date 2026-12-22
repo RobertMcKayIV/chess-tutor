@@ -15,7 +15,7 @@ class KeyBox:
 
     @classmethod
     def load(cls, settings: Settings) -> "KeyBox":
-        """Use TUTORLOOP_SECRET_KEY if set, otherwise create and keep a key file in the data folder."""
+        """Use CHESS_TUTOR_SECRET_KEY if set, otherwise create and keep a key file in the data folder."""
         if settings.secret_key:
             return cls(settings.secret_key)
         path = Path(settings.data_dir) / "secret.key"

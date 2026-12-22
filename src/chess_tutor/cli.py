@@ -12,7 +12,7 @@ from .sync import sync_student
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="tutorloop", description="Chess tutor that learns from your whole game history.")
+    parser = argparse.ArgumentParser(prog="chess-tutor", description="Chess tutor that learns from your whole game history.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     serve = sub.add_parser("serve", help="start the web app")
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     store = StoreRegistry(settings.data_dir).get(who["id"])
     names = args.usernames or [r["username"] for r in store.query("SELECT username FROM students")]
     if not names:
-        print("No students yet. Pass a chess.com username: tutorloop sync <username>", file=sys.stderr)
+        print("No students yet. Pass a chess.com username: chess-tutor sync <username>", file=sys.stderr)
         return 1
     client, llm = ChessComClient(contact=settings.contact), make_llm(settings)
     status = 0

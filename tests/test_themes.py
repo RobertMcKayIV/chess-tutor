@@ -1,6 +1,6 @@
 import chess
 
-from tutorloop.themes import detect_themes, game_phase, material
+from chess_tutor.themes import detect_themes, game_phase, material
 
 
 def themes_for(fen, played, best, best_pv=None, reply_pv=None, cp_before=0, cp_after=-300, phase="middlegame"):

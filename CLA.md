@@ -1,6 +1,6 @@
 # Contributor License Agreement
 
-Thank you for contributing to Tutor Loop. This agreement is between you and Robert McKay, the project owner ("Owner"). It keeps the project able to change its license in the future, for example to offer a commercial license, while you keep ownership of what you wrote.
+Thank you for contributing to Chess Tutor. This agreement is between you and Robert McKay, the project owner ("Owner"). It keeps the project able to change its license in the future, for example to offer a commercial license, while you keep ownership of what you wrote.
 
 By signing, you agree that for every contribution you submit to this project ("Contribution"):
 

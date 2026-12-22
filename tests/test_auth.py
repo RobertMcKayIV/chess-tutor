@@ -6,8 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import USER, build_app, mock_chesscom
-from tutorloop.accounts import AccountStore, normalize_email
-from tutorloop.chesscom import ChessComClient
+from chess_tutor.accounts import AccountStore, normalize_email
+from chess_tutor.chesscom import ChessComClient
 
 
 class Outbox:
@@ -193,7 +193,7 @@ def test_export_and_account_deletion(login_settings, synced, client):
 
 
 def test_deleting_a_student_removes_everything_about_them(synced):
-    from tutorloop import coach
+    from chess_tutor import coach
     coach.remove_student(synced, USER)
     for table in ("students", "games", "moves", "drills", "attempts", "assignments", "assignment_drills",
                   "reports", "explanations"):
@@ -201,7 +201,7 @@ def test_deleting_a_student_removes_everything_about_them(synced):
 
 
 def test_account_deletion_removes_the_database_file(tmp_path):
-    from tutorloop.accounts import StoreRegistry
+    from chess_tutor.accounts import StoreRegistry
     reg = StoreRegistry(str(tmp_path))
     store = reg.get(7)
     store.execute("INSERT INTO students (username, added_ts) VALUES ('x', 1)")

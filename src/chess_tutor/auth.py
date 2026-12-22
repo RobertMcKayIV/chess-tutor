@@ -17,7 +17,7 @@ from .accounts import LOCAL_EMAIL, AccountStore, normalize_email
 from .config import Settings
 from .legal import TERMS_VERSION
 
-log = logging.getLogger("tutorloop.mail")
+log = logging.getLogger("chess_tutor.mail")
 COOKIE = "tl_session"
 STATE_COOKIE = "tl_oauth_state"
 MAGIC_LIMIT_PER_HOUR = 5
@@ -98,7 +98,7 @@ def fetch_identity(settings: Settings, provider: str, code: str, http: httpx.Cli
         access = tok.json().get("access_token") if tok.status_code == 200 else None
         if not access:
             raise AuthError("token exchange failed")
-        auth = {"Authorization": f"Bearer {access}", "Accept": "application/json", "User-Agent": "tutor-loop"}
+        auth = {"Authorization": f"Bearer {access}", "Accept": "application/json", "User-Agent": "chess-tutor"}
         if provider == "google":
             info = http.get("https://openidconnect.googleapis.com/v1/userinfo", headers=auth).json()
             if not info.get("email") or info.get("email_verified") is not True:
@@ -182,8 +182,8 @@ def build_router(settings: Settings, accounts: AccountStore, mailer: Mailer, htt
             raise HTTPException(429, "Too many sign-in emails requested. Try again in an hour.")
         raw = accounts.create_login_token(email)
         link = f"{settings.base_url}/#/login?token={raw}"
-        mailer(email, "Your Tutor Loop sign-in link",
-               f"Open this link to sign in to Tutor Loop. It works once and expires in 15 minutes.\n\n{link}\n\n"
+        mailer(email, "Your Chess Tutor sign-in link",
+               f"Open this link to sign in to Chess Tutor. It works once and expires in 15 minutes.\n\n{link}\n\n"
                "If you did not ask for this, you can ignore this email.")
         return reply
 

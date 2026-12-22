@@ -1,7 +1,7 @@
 import pytest
 
 from conftest import USER, mock_chesscom
-from tutorloop.chesscom import ChessComClient, PlayerNotFound, parse_game
+from chess_tutor.chesscom import ChessComClient, PlayerNotFound, parse_game
 
 
 def test_recent_games_newest_first_and_limit(client):

@@ -3,7 +3,7 @@ import shutil
 
 import pytest
 
-from tutorloop.engine import Analyzer, base_seconds, severity_of, win_percent
+from chess_tutor.engine import Analyzer, base_seconds, severity_of, win_percent
 
 SF = shutil.which("stockfish") or "/usr/games/stockfish"
 pytestmark = pytest.mark.skipif(not shutil.which("stockfish") and not __import__("os").path.exists(SF),

@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS login_requests (
 CREATE INDEX IF NOT EXISTS login_requests_email ON login_requests(email, ts);
 """
 
-LOCAL_EMAIL = "local@tutorloop.local"  # the implicit account for local, no-login use
+LOCAL_EMAIL = "local@chess-tutor.local"  # the implicit account for local, no-login use
 MAGIC_LINK_MINUTES = 15
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 

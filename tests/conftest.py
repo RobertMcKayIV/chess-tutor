@@ -4,10 +4,10 @@ import pathlib
 import httpx
 import pytest
 
-from tutorloop.accounts import AccountStore, StoreRegistry
-from tutorloop.chesscom import ChessComClient
-from tutorloop.config import Settings
-from tutorloop.db import Store
+from chess_tutor.accounts import AccountStore, StoreRegistry
+from chess_tutor.chesscom import ChessComClient
+from chess_tutor.config import Settings
+from chess_tutor.db import Store
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 USER = "fixture_student"
@@ -50,7 +50,7 @@ _template = {}
 @pytest.fixture
 def synced(settings):
     """A store that already holds the fixture student's analysed games (analysed once per run)."""
-    from tutorloop.sync import sync_student
+    from chess_tutor.sync import sync_student
     if "db" not in _template:
         base = Store(":memory:")
         sync_student(base, USER, settings, ChessComClient(http=mock_chesscom(), pause=0), llm=None, limit=100)
@@ -72,12 +72,12 @@ def settings():
 
 def build_app(settings, client=None, store=None, llm=None, **kw):
     """An app with in-memory accounts and stores. If `store` is given it becomes the local coach's data."""
-    from tutorloop.server import create_app
+    from chess_tutor.server import create_app
     accounts, registry = AccountStore(), StoreRegistry(None)
     if store is not None:
         registry.set(accounts.local_coach()["id"], store)
     client = client or ChessComClient(http=mock_chesscom(), pause=0)
     from cryptography.fernet import Fernet
-    from tutorloop.keybox import KeyBox
+    from chess_tutor.keybox import KeyBox
     kw.setdefault("keybox", KeyBox(Fernet.generate_key()))
     return create_app(settings, accounts, registry, client, llm, **kw), accounts, registry

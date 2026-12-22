@@ -11,8 +11,8 @@ COPY src ./src
 RUN pip install --no-cache-dir ".[llm]"
 
 ENV STOCKFISH_PATH=/usr/games/stockfish \
-    TUTORLOOP_DATA=/data \
-    TUTORLOOP_WORKERS=1
+    CHESS_TUTOR_DATA=/data \
+    CHESS_TUTOR_WORKERS=1
 
 EXPOSE 8080
-CMD ["tutorloop", "serve", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["chess-tutor", "serve", "--host", "0.0.0.0", "--port", "8080"]

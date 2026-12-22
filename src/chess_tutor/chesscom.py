@@ -90,7 +90,7 @@ def _archive_month(url: str) -> tuple[int, int] | None:
 class ChessComClient:
     def __init__(self, contact: str | None = None, http: httpx.Client | None = None,
                  pause: float = 0.25, max_retries: int = 4):
-        ua = f"tutor-loop/{__version__} (open-source chess tutor)"
+        ua = f"chess-tutor/{__version__} (open-source chess tutor)"
         if contact:
             ua += f" contact: {contact}"
         self._http = http or httpx.Client(headers={"User-Agent": ua, "Accept": "application/json"}, timeout=30)

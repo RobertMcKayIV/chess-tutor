@@ -1,4 +1,4 @@
-// Tutor Loop UI. Plain JS, no build step. Every piece of data is inserted with textContent.
+// Chess Tutor UI. Plain JS, no build step. Every piece of data is inserted with textContent.
 const $app = document.getElementById("app");
 const $status = document.getElementById("status");
 
@@ -193,8 +193,8 @@ async function login(params) {
   };
   email.addEventListener("keydown", (e) => e.key === "Enter" && send());
   const names = { google: "Continue with Google", github: "Continue with GitHub" };
-  mount(h("h1", {}, "Sign in to Tutor Loop"),
-    cfg.closed_beta ? h("p", { class: "muted" }, "Tutor Loop is invite-only right now.") : h("p", { class: "muted" }, "Coaches sign in to manage students. Students never need an account."),
+  mount(h("h1", {}, "Sign in to Chess Tutor"),
+    cfg.closed_beta ? h("p", { class: "muted" }, "Chess Tutor is invite-only right now.") : h("p", { class: "muted" }, "Coaches sign in to manage students. Students never need an account."),
     err ? h("div", { class: "banner" }, errors[err] || errors.failed) : null,
     h("div", { class: "card", style: "max-width:420px" },
       cfg.providers.map(p => h("p", {}, h("a", { class: "btn", style: "width:100%;text-align:center", href: `/auth/${p}/start` }, names[p]))),
@@ -239,7 +239,7 @@ async function account() {
   const ai = await aiSection();
   mount(h("p", {}, h("a", { href: "#/" }, "All students")), h("h1", {}, "Account"), h("p", { class: "muted" }, me.local ? "Running locally, no sign-in." : me.email), ai, legalLinks(),
     h("h2", {}, "Your data"), h("div", { class: "card" }, h("p", {}, "Download everything stored for your account: students, games, analysis, drills, and assignments."),
-      h("a", { class: "btn", href: "/api/me/export", download: "tutor-loop-export.json" }, "Download my data")),
+      h("a", { class: "btn", href: "/api/me/export", download: "chess-tutor-export.json" }, "Download my data")),
     h("h2", {}, "Delete account"), h("div", { class: "card" },
       h("p", {}, "This permanently deletes your account and every student, game, drill and assignment under it. Students' assignment links stop working. It cannot be undone."),
       h("div", { class: "row" }, confirmBox, h("button", { onclick: async () => {

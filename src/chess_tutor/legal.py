@@ -17,8 +17,8 @@ h1{font-size:28px}h2{font-size:19px;margin-top:28px}a{color:#2f6f4f}.muted{color
 
 def _page(title: str, body: str) -> str:
     return (f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<title>{escape(title)} - Tutor Loop</title><style>{_STYLE}</style></head><body>"
-            f"<p><a href='/'>Back to Tutor Loop</a></p><h1>{escape(title)}</h1>"
+            f"<title>{escape(title)} - Chess Tutor</title><style>{_STYLE}</style></head><body>"
+            f"<p><a href='/'>Back to Chess Tutor</a></p><h1>{escape(title)}</h1>"
             f"<p class=muted>Last updated {TERMS_VERSION}</p>{body}</body></html>")
 
 
@@ -34,7 +34,7 @@ def render_privacy(s: Settings) -> str:
            "The default provider is Anthropic. If a coach adds their own API key, the data goes to that key's provider "
            "under the coach's own account.")
     return _page("Privacy policy", f"""
-<p>Tutor Loop is run by {op}. It helps chess coaches find patterns in their students' games and assign practice.
+<p>Chess Tutor is run by {op}. It helps chess coaches find patterns in their students' games and assign practice.
 This page explains what it stores and why.</p>
 
 <h2>What we collect</h2>
@@ -71,7 +71,7 @@ Depending on where you live, you may have further rights, such as access, correc
 those requests.</p>
 
 <h2>Children</h2>
-<p>Many students are young. Tutor Loop is a tool for coaches, and the coach decides whether to add a student. We do
+<p>Many students are young. Chess Tutor is a tool for coaches, and the coach decides whether to add a student. We do
 not collect personal information directly from children beyond what is public on chess.com and the moves played in an
 assignment. Coaches must have permission from the student, or from a parent or guardian for a minor, as described in
 the terms.</p>
@@ -90,10 +90,10 @@ def render_terms(s: Settings) -> str:
     law = (f"<h2>Governing law</h2><p>These terms are governed by the laws of {escape(s.governing_law)}.</p>"
            if s.governing_law else "")
     return _page("Terms of use", f"""
-<p>These terms are between you and {op}. By using Tutor Loop as a coach you agree to them.</p>
+<p>These terms are between you and {op}. By using Chess Tutor as a coach you agree to them.</p>
 
 <h2>Who this is for</h2>
-<p>Coaches use Tutor Loop to review their students' games and assign practice. You must be at least 18 to create a
+<p>Coaches use Chess Tutor to review their students' games and assign practice. You must be at least 18 to create a
 coach account.</p>
 
 <h2>Permission to use students' data</h2>

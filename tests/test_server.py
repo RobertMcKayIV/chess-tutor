@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import USER, build_app, mock_chesscom
-from tutorloop.chesscom import ChessComClient
+from chess_tutor.chesscom import ChessComClient
 
 
 @pytest.fixture

@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
     llm = llm if llm is not None else make_llm(settings)
     mailer = mailer or make_mailer(settings)
     keybox = keybox or KeyBox.load(settings)
-    app = FastAPI(title="Tutor Loop")
+    app = FastAPI(title="Chess Tutor")
     jobs: dict[str, dict] = {}
     busy: set[tuple[int, str]] = set()
 
@@ -299,7 +299,7 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         data = {"account": {"email": c["email"], "name": c["name"], "created_ts": c["created_ts"]},
                 **{t: store.query(f"SELECT * FROM {t}") for t in EXPORT_TABLES}}
         return Response(json.dumps(data, indent=1), media_type="application/json",
-                        headers={"Content-Disposition": 'attachment; filename="tutor-loop-export.json"'})
+                        headers={"Content-Disposition": 'attachment; filename="chess-tutor-export.json"'})
 
     @app.delete("/api/me")
     def delete_account(body: DeleteAccountIn, request: Request, response: Response, c: dict = Depends(current_coach)):
@@ -310,7 +310,7 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
 
-    static = resources.files("tutorloop") / "static"
+    static = resources.files("chess_tutor") / "static"
 
     @app.get("/")
     def index():

@@ -3,11 +3,11 @@ import json
 import chess
 
 from conftest import USER
-from tutorloop import coach, drills
-from tutorloop.db import loads
-from tutorloop.feedback import changes_since, explain_drill, generate_report
-from tutorloop.patterns import profile
-from tutorloop.sync import sync_student
+from chess_tutor import coach, drills
+from chess_tutor.db import loads
+from chess_tutor.feedback import changes_since, explain_drill, generate_report
+from chess_tutor.patterns import profile
+from chess_tutor.sync import sync_student
 
 
 class FakeLLM:
