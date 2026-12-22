@@ -8,7 +8,7 @@ primary_region = "iad"
 [env]
   CHESS_TUTOR_DATA = "/data"
   # The public address of your app. Change it if Fly gave your app a different name.
-  CHESS_TUTOR_BASE_URL = "https://chess-tutor-5brzog.fly.dev"
+  CHESS_TUTOR_BASE_URL = "https://chesstutor.win"
   CHESS_TUTOR_WORKERS = "1"
   CHESS_TUTOR_DEPTH = "14"
 
