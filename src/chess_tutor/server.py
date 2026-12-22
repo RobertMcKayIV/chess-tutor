@@ -310,6 +310,13 @@ def create_app(settings: Settings | None = None, accounts: AccountStore | None =
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
 
+    @app.middleware("http")
+    async def no_stale_ui(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"  # browsers recheck, so a new deploy shows up at once
+        return response
+
     static = resources.files("chess_tutor") / "static"
 
     @app.get("/")

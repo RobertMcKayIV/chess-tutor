@@ -182,9 +182,12 @@ def build_router(settings: Settings, accounts: AccountStore, mailer: Mailer, htt
             raise HTTPException(429, "Too many sign-in emails requested. Try again in an hour.")
         raw = accounts.create_login_token(email)
         link = f"{settings.base_url}/#/login?token={raw}"
-        mailer(email, "Your Chess Tutor sign-in link",
-               f"Open this link to sign in to Chess Tutor. It works once and expires in 15 minutes.\n\n{link}\n\n"
-               "If you did not ask for this, you can ignore this email.")
+        try:
+            mailer(email, "Your Chess Tutor sign-in link",
+                   f"Open this link to sign in to Chess Tutor. It works once and expires in 15 minutes.\n\n{link}\n\n"
+                   "If you did not ask for this, you can ignore this email.")
+        except Exception:  # a mail outage must not change the reply, or reveal which addresses exist
+            log.exception("Could not send sign-in email to %s", email)
         return reply
 
     @r.post("/api/auth/magic/verify")
