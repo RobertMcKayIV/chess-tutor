@@ -58,6 +58,7 @@ class Settings:
     smtp_user: str | None = field(default_factory=lambda: os.environ.get("CHESS_TUTOR_SMTP_USER"))
     smtp_password: str | None = field(default_factory=lambda: os.environ.get("CHESS_TUTOR_SMTP_PASSWORD"))
     mail_from: str | None = field(default_factory=lambda: os.environ.get("CHESS_TUTOR_MAIL_FROM"))
+    mail_reply_to: str | None = field(default_factory=lambda: os.environ.get("CHESS_TUTOR_MAIL_REPLY_TO"))
 
     # --- AI feedback limits and keys ---
     # Notes and explanations a coach may generate each month with the operator's key. Coaches who add their own key are not limited.

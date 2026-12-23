@@ -56,7 +56,7 @@ To run it for others, set these:
 
 - `CHESS_TUTOR_BASE_URL`: the public address, for example `https://your-app.fly.dev`.
 - `CHESS_TUTOR_ALLOWED_EMAILS`: optional. A comma-separated invite list. Leave it empty to let anyone sign up.
-- Email links: set `CHESS_TUTOR_SMTP_HOST`, `CHESS_TUTOR_SMTP_PORT`, `CHESS_TUTOR_SMTP_USER`, `CHESS_TUTOR_SMTP_PASSWORD` and `CHESS_TUTOR_MAIL_FROM` for any email service that offers SMTP. With none of these set, sign-in links are printed in the server log, which works for a single operator testing.
+- Email links: set `CHESS_TUTOR_SMTP_HOST`, `CHESS_TUTOR_SMTP_PORT`, `CHESS_TUTOR_SMTP_USER`, `CHESS_TUTOR_SMTP_PASSWORD` and `CHESS_TUTOR_MAIL_FROM` (optionally `CHESS_TUTOR_MAIL_REPLY_TO`, so replies go to a different inbox) for any email service that offers SMTP. With none of these set, sign-in links are printed in the server log, which works for a single operator testing.
 - Google: create an OAuth client at the Google Cloud console and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The redirect URI is `<base url>/auth/google/callback`.
 - GitHub: create an OAuth app in GitHub's developer settings and set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The callback URL is `<base url>/auth/github/callback`.
 

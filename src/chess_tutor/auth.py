@@ -35,6 +35,8 @@ def make_mailer(settings: Settings) -> Mailer:
         def send_smtp(to: str, subject: str, body: str) -> None:
             msg = EmailMessage()
             msg["From"], msg["To"], msg["Subject"] = settings.mail_from, to, subject
+            if settings.mail_reply_to:
+                msg["Reply-To"] = settings.mail_reply_to
             msg.set_content(body)
             with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
                 smtp.starttls()

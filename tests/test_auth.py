@@ -296,3 +296,26 @@ def test_local_mode_needs_no_login(settings):
     api = TestClient(build_app(settings)[0])
     assert api.get("/api/me").json()["local"] is True
     assert api.get("/api/students").status_code == 200
+
+
+def test_smtp_mail_carries_from_and_reply_to(login_settings, monkeypatch):
+    import smtplib
+    from chess_tutor.auth import make_mailer
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=0): sent.append(("connect", host, port))
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self): sent.append("tls")
+        def login(self, user, pw): sent.append(("login", user))
+        def send_message(self, msg): sent.append(msg)
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    login_settings.smtp_host, login_settings.smtp_user, login_settings.smtp_password = "smtp.resend.com", "resend", "key"
+    login_settings.mail_from = "Chess Tutor <signin@chesstutor.win>"
+    login_settings.mail_reply_to = "hello@chesstutor.win"
+    make_mailer(login_settings)("coach@example.com", "Hi", "Body")
+    msg = sent[-1]
+    assert msg["From"] == "Chess Tutor <signin@chesstutor.win>" and msg["Reply-To"] == "hello@chesstutor.win"
+    assert msg["To"] == "coach@example.com" and "tls" in sent and ("login", "resend") in sent
